@@ -1,0 +1,10 @@
+# Security
+SESSION_SECRET="change_me_to_a_random_string"
+ENCRYPTION_KEY="32_char_hex_key_for_bot_tokens"
+
+# Quota
+CLIENT_BOT_QUOTA=3
+
+# Admin default
+ADMIN_USERNAME="admin"
+ADMIN_PASSWORD="password123"

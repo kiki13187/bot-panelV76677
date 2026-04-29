@@ -1,0 +1,55 @@
+{
+  "entities": {
+    "User": {
+      "title": "User",
+      "description": "App user",
+      "type": "object",
+      "properties": {
+        "username": { "type": "string" },
+        "password": { "type": "string" },
+        "role": { "type": "string", "enum": ["admin", "user"] }
+      },
+      "required": ["username", "password", "role"]
+    },
+    "Bot": {
+      "title": "Bot",
+      "description": "Discord bot instance",
+      "type": "object",
+      "properties": {
+        "name": { "type": "string" },
+        "token": { "type": "string" },
+        "port": { "type": "integer" },
+        "status": { "type": "string", "enum": ["online", "stopped", "starting", "stopping"] },
+        "userId": { "type": "string" },
+        "memoryLimit": { "type": "integer" },
+        "cpuLimit": { "type": "integer" },
+        "diskLimit": { "type": "integer" },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["name", "token", "port", "userId"]
+    },
+    "Setting": {
+      "title": "Setting",
+      "description": "Global application setting",
+      "type": "object",
+      "properties": {
+        "value": { "type": "string" }
+      },
+      "required": ["value"]
+    }
+  },
+  "firestore": {
+    "/users/{userId}": {
+      "schema": "User",
+      "description": "User profiles"
+    },
+    "/bots/{botId}": {
+      "schema": "Bot",
+      "description": "Bot instances"
+    },
+    "/settings/{settingId}": {
+      "schema": "Setting",
+      "description": "Global settings"
+    }
+  }
+}

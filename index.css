@@ -1,0 +1,646 @@
+import React, { useState, useEffect, useRef } from 'react';
+import { 
+  Terminal, 
+  Settings, 
+  Users, 
+  Plus, 
+  Play, 
+  Square, 
+  RotateCw, 
+  Trash2, 
+  LayoutDashboard, 
+  Monitor, 
+  Cpu, 
+  Database,
+  Search,
+  LogOut,
+  FolderOpen,
+  Code,
+  Wand2,
+  ChevronRight,
+  ChevronLeft,
+  ShieldCheck,
+  Globe,
+  Ghost,
+  Sparkles,
+  Key,
+  User
+} from 'lucide-react';
+import { 
+  LineChart, 
+  Line, 
+  XAxis, 
+  YAxis, 
+  CartesianGrid, 
+  Tooltip, 
+  ResponsiveContainer,
+  AreaChart,
+  Area
+} from 'recharts';
+import { io } from 'socket.io-client';
+
+// Simple Auth & API Helper
+const API_URL = '';
+const getAuth = () => {
+  const token = localStorage.getItem('token');
+  const user = JSON.parse(localStorage.getItem('user') || '{}');
+  return { token, user };
+};
+
+const apiFetch = async (path: string, options: any = {}) => {
+  const { token } = getAuth();
+  const headers = {
+    'Content-Type': 'application/json',
+    ...(token ? { 'Authorization': `Bearer ${token}` } : {}),
+    ...options.headers,
+  };
+  const res = await fetch(`${API_URL}${path}`, { ...options, headers });
+  if (!res.ok) throw new Error(await res.text());
+  return res.json();
+};
+
+const socket = io();
+
+export default function App() {
+  const [view, setView] = useState<'login' | 'dashboard' | 'bot' | 'admin'>('login');
+  const [user, setUser] = useState<any>(null);
+  const [selectedBot, setSelectedBot] = useState<any>(null);
+  const [loading, setLoading] = useState(true);
+
+  useEffect(() => {
+    const auth = getAuth();
+    if (auth.token) {
+      setUser(auth.user);
+      setView('dashboard');
+    }
+    setLoading(false);
+  }, []);
+
+  const handleLogout = () => {
+    localStorage.removeItem('token');
+    localStorage.removeItem('user');
+    setUser(null);
+    setView('login');
+  };
+
+  if (loading) return null;
+  if (view === 'login') return <LoginPage onLogin={(u) => { setUser(u); setView('dashboard'); }} />;
+
+  return (
+    <div className="flex min-h-screen bg-[#07080e] text-[#b1b5be] font-sans selection:bg-[#1067d1]/30">
+      {/* Sidebar */}
+      <aside className="w-64 bg-[#0d0e16] border-r border-[#1e2030] flex flex-col">
+        <div className="p-6">
+          <div className="flex items-center gap-3 px-2 mb-8">
+            <div className="w-10 h-10 bg-gradient-to-br from-[#1067d1] to-[#0a4691] rounded-lg flex items-center justify-center text-white font-extrabold text-xl shadow-lg shadow-[#1067d1]/20">
+              BP
+            </div>
+            <span className="font-bold text-lg text-white tracking-tight">BotPanel</span>
+          </div>
+
+          <nav className="space-y-1">
+            <NavItem active={view === 'dashboard'} icon={<LayoutDashboard size={18}/>} label="Tableau de bord" onClick={() => setView('dashboard')} />
+            <NavItem active={view === 'bot'} icon={<Database size={18}/>} label="Mes Serveurs" onClick={() => setView('dashboard')} />
+            <NavItem active={false} icon={<Code size={18}/>} label="API Keys" onClick={() => {}} />
+            
+            {user?.role === 'admin' && (
+              <>
+                <div className="pt-8 pb-3 px-3 text-[10px] font-bold text-[#4c526d] uppercase tracking-widest">Gestion Administrateur</div>
+                <NavItem active={view === 'admin'} icon={<Settings size={18}/>} label="Paramètres Système" onClick={() => setView('admin')} />
+                <NavItem active={false} icon={<Users size={18}/>} label="Gestion Utilisateurs" onClick={() => {}} />
+              </>
+            )}
+          </nav>
+        </div>
+
+        <div className="mt-auto p-6 bg-[#0a0b12]/50 border-t border-[#1e2030]">
+          <div className="flex items-center gap-3 mb-4">
+            <div className="w-10 h-10 rounded-full bg-[#1e2030] flex items-center justify-center text-sm font-bold text-white border border-[#2d324d]">
+              {user?.username?.[0].toUpperCase()}
+            </div>
+            <div className="text-sm overflow-hidden">
+              <p className="font-semibold text-white truncate">@{user?.username}</p>
+              <p className="text-[11px] text-[#4c526d] font-bold uppercase">{user?.role}</p>
+            </div>
+          </div>
+          <button onClick={handleLogout} className="w-full flex items-center justify-center gap-2 py-2.5 px-4 bg-[#b6232320] text-[#f85149] hover:bg-[#f85149] hover:text-white rounded-lg transition-all text-xs font-bold">
+            <LogOut size={14} /> Déconnexion
+          </button>
+        </div>
+      </aside>
+
+      {/* Main Content */}
+      <main className="flex-1 flex flex-col h-screen overflow-hidden">
+        <header className="h-20 bg-[#0d0e16] border-b border-[#1e2030] px-10 flex items-center justify-between shrink-0">
+          <div>
+            <h1 className="text-2xl font-bold text-white tracking-tight">
+              {view === 'dashboard' ? 'Serveurs' : view === 'bot' ? selectedBot?.name : 'Administration'}
+            </h1>
+            <p className="text-xs text-[#4c526d] font-medium mt-0.5">
+              {view === 'dashboard' ? 'Aperçu de vos instances actives' : view === 'bot' ? `Gestion de l'instance #${selectedBot?.id}` : 'Configuration globale du panel'}
+            </p>
+          </div>
+          <div className="flex items-center gap-6">
+            <div className="hidden md:flex flex-col items-end">
+              <span className="text-[10px] font-black text-[#4c526d] uppercase tracking-tighter">Status Système</span>
+              <div className="flex items-center gap-1.5 mt-1">
+                <div className="w-2 h-2 rounded-full bg-[#3fb950] shadow-[0_0_8px_#3fb950]" />
+                <span className="text-xs font-bold text-white uppercase italic">Opérationnel</span>
+              </div>
+            </div>
+          </div>
+        </header>
+
+        <div className="flex-1 overflow-y-auto bg-[#07080e]/50 scrollbar-thin scrollbar-thumb-[#1e2030] scrollbar-track-transparent">
+          <div className="p-10 max-w-[1600px] mx-auto">
+            {view === 'dashboard' && <Dashboard onSelectBot={(b) => { setSelectedBot(b); setView('bot'); }} isAdmin={user?.role === 'admin'} />}
+            {view === 'bot' && <BotPanel bot={selectedBot} onBack={() => setView('dashboard')} />}
+            {view === 'admin' && <AdminSettings />}
+          </div>
+        </div>
+      </main>
+    </div>
+  );
+}
+
+function NavItem({ active, icon, label, onClick }: { active: boolean, icon: any, label: string, onClick: () => void }) {
+  return (
+    <button 
+      onClick={onClick}
+      className={`w-full flex items-center gap-3 px-4 py-3 rounded-lg transition-all text-sm font-bold ${
+        active 
+        ? 'bg-[#1067d1]/10 text-[#1067d1]' 
+        : 'text-[#4c526d] hover:text-white hover:bg-[#1e2030]'
+      }`}
+    >
+      <span className={active ? 'text-[#1067d1]' : 'text-[#4c526d]'}>{icon}</span>
+      {label}
+    </button>
+  );
+}
+
+function Dashboard({ onSelectBot, isAdmin }: { onSelectBot: (bot: any) => void, isAdmin: boolean }) {
+  const [bots, setBots] = useState<any[]>([]);
+  const [showCreate, setShowCreate] = useState(false);
+  const [loading, setLoading] = useState(true);
+
+  useEffect(() => {
+    loadBots();
+    const interval = setInterval(loadBots, 5000);
+    return () => clearInterval(interval);
+  }, []);
+
+  const loadBots = () => apiFetch('/api/bots').then(setBots).finally(() => setLoading(false));
+
+  if (loading) return (
+    <div className="flex flex-col items-center justify-center py-20">
+      <div className="w-12 h-12 border-4 border-[#1067d1] border-t-transparent rounded-full animate-spin mb-4" />
+      <p className="text-sm font-bold text-[#4c526d] uppercase tracking-widest">Chargement des instances...</p>
+    </div>
+  );
+
+  return (
+    <div className="space-y-8 animate-in fade-in duration-500">
+      <div className="flex items-center justify-between">
+        <h2 className="text-sm font-bold text-[#4c526d] uppercase tracking-wider">Vos Serveurs</h2>
+        <button 
+          onClick={() => setShowCreate(true)}
+          className="flex items-center gap-2 py-2.5 px-6 bg-[#1067d1] hover:bg-[#0d56b0] text-white rounded-lg transition-all font-bold text-sm shadow-lg shadow-[#1067d1]/20"
+        >
+          <Plus size={16} /> Nouveau Serveur
+        </button>
+      </div>
+
+      <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6">
+        {bots.map(bot => (
+          <div 
+            key={bot.id} 
+            onClick={() => onSelectBot(bot)}
+            className="group bg-[#0d0e16] border border-[#1e2030] rounded-xl p-6 cursor-pointer hover:border-[#1067d1] hover:bg-[#1067d1]/5 transition-all relative overflow-hidden"
+          >
+            <div className="flex items-start justify-between mb-6">
+              <div className="flex items-center gap-4">
+                <div className="w-12 h-12 bg-[#1e2030] rounded-xl flex items-center justify-center text-[#1067d1] group-hover:scale-110 transition-transform">
+                  <Database size={24} />
+                </div>
+                <div>
+                  <h3 className="font-bold text-white text-lg leading-tight">{bot.name}</h3>
+                  <p className="text-xs text-[#4c526d] font-mono mt-1 uppercase tracking-tighter italic">Port: {bot.port}</p>
+                </div>
+              </div>
+              <div className={`px-2.5 py-1 rounded-full text-[10px] font-black uppercase tracking-widest border ${
+                bot.status === 'online' 
+                ? 'bg-[#3fb95010] text-[#3fb950] border-[#3fb95030]' 
+                : 'bg-[#b6232310] text-[#f85149] border-[#f8514930]'
+              }`}>
+                {bot.status}
+              </div>
+            </div>
+
+            <div className="space-y-4">
+              <div className="space-y-1.5">
+                <div className="flex justify-between text-[10px] font-bold text-[#4c526d] uppercase">
+                  <span>Usage CPU</span>
+                  <span>{bot.usage?.cpu.toFixed(1)}%</span>
+                </div>
+                <div className="w-full h-1.5 bg-[#1e2030] rounded-full overflow-hidden">
+                  <div className="h-full bg-[#1067d1] transition-all" style={{ width: `${Math.min(bot.usage?.cpu * 2, 100)}%` }} />
+                </div>
+              </div>
+              <div className="space-y-1.5">
+                <div className="flex justify-between text-[10px] font-bold text-[#4c526d] uppercase">
+                  <span>Mémoire</span>
+                  <span>{Math.round(bot.usage?.memory)} MB</span>
+                </div>
+                <div className="w-full h-1.5 bg-[#1e2030] rounded-full overflow-hidden">
+                  <div className="h-full bg-[#1067d1] transition-all" style={{ width: `${Math.min(bot.usage?.memory / 2, 100)}%` }} />
+                </div>
+              </div>
+            </div>
+
+            <div className="absolute bottom-0 left-0 w-full h-1 bg-[#1067d1] scale-x-0 group-hover:scale-x-100 transition-transform duration-500 origin-left" />
+          </div>
+        ))}
+
+        {bots.length === 0 && (
+          <div className="col-span-full py-20 bg-[#0d0e16] border border-dashed border-[#1e2030] rounded-2xl flex flex-col items-center justify-center text-center">
+            <div className="w-20 h-20 bg-[#1e2030] rounded-full flex items-center justify-center text-[#4c526d] mb-4">
+              <Ghost size={40} />
+            </div>
+            <h3 className="text-xl font-bold text-white mb-2">Aucun serveur trouvé</h3>
+            <p className="text-sm text-[#4c526d] max-w-xs">Vous n'avez pas encore d'instances de bot. Créez-en une pour commencer l'hébergement.</p>
+          </div>
+        )}
+      </div>
+
+      {showCreate && <CreateBotModal onClose={() => setShowCreate(false)} onSuccess={() => { setShowCreate(false); loadBots(); }} />}
+    </div>
+  );
+}
+
+function BotPanel({ bot, onBack }: { bot: any, onBack: () => void }) {
+  const [logs, setLogs] = useState<string[]>([]);
+  const [status, setStatus] = useState(bot.status);
+  const [socket, setSocket] = useState<any>(null);
+  const [isGenerating, setIsGenerating] = useState(false);
+  const [prompt, setPrompt] = useState('');
+  const terminalRef = useRef<HTMLDivElement>(null);
+
+  useEffect(() => {
+    const s = io(window.location.origin);
+    s.emit('subscribe', bot.id);
+    s.on('console', (data: string) => setLogs(prev => [...prev.slice(-100), data]));
+    s.on('status', (st: string) => setStatus(st));
+    setSocket(s);
+    return () => s.disconnect();
+  }, [bot.id]);
+
+  useEffect(() => {
+    if (terminalRef.current) terminalRef.current.scrollTop = terminalRef.current.scrollHeight;
+  }, [logs]);
+
+  const handleAction = (action: 'start' | 'stop') => {
+    apiFetch(`/api/bots/${bot.id}/${action}`, { method: 'POST' }).then(() => {
+      if (action === 'start') setStatus('online');
+      if (action === 'stop') setStatus('stopped');
+    });
+  };
+
+  const handleGenerate = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!prompt) return;
+    setIsGenerating(true);
+    try {
+      await apiFetch('/api/ai/generate', {
+        method: 'POST',
+        body: JSON.stringify({ prompt, botId: bot.id })
+      });
+      setLogs(prev => [...prev, '>>> IA: Code généré et sauvegardé avec succès. Prêt à démarrer.']);
+    } catch (e: any) {
+      setLogs(prev => [...prev, `!!! Erreur IA: ${e.message}`]);
+    } finally {
+      setIsGenerating(false);
+      setPrompt('');
+    }
+  };
+
+  return (
+    <div className="space-y-8 animate-in slide-in-from-bottom-4 duration-500">
+      <div className="flex items-center gap-4">
+        <button onClick={onBack} className="p-2 hover:bg-[#1e2030] text-[#4c526d] hover:text-white rounded-lg transition-colors">
+          <ChevronLeft size={24} />
+        </button>
+        <div className="h-8 w-px bg-[#1e2030]" />
+        <div className="flex gap-2">
+          <button onClick={() => handleAction('start')} disabled={status === 'online'} className="flex items-center gap-2 py-2 px-5 bg-[#3fb950] hover:bg-[#2ea043] disabled:opacity-30 disabled:hover:bg-[#3fb950] text-white rounded-lg transition-all font-bold text-xs uppercase tracking-widest shadow-lg shadow-[#3fb95010]">
+            <Play size={14} /> Démarrer
+          </button>
+          <button onClick={() => handleAction('stop')} disabled={status === 'stopped'} className="flex items-center gap-2 py-2 px-5 bg-[#f85149] hover:bg-[#da3633] disabled:opacity-30 disabled:hover:bg-[#f85149] text-white rounded-lg transition-all font-bold text-xs uppercase tracking-widest shadow-lg shadow-[#f8514910]">
+            <Square size={14} fill="currentColor" /> Arrêter
+          </button>
+        </div>
+      </div>
+
+      <div className="grid grid-cols-1 lg:grid-cols-3 gap-8">
+        <div className="lg:col-span-2 space-y-6">
+          <div className="bg-[#010101] border border-[#1e2030] rounded-xl overflow-hidden flex flex-col h-[500px] shadow-2xl">
+            <div className="bg-[#0d0e16] border-b border-[#1e2030] px-4 py-3 flex items-center justify-between">
+              <div className="flex items-center gap-2">
+                <Terminal size={14} className="text-[#1067d1]" />
+                <span className="text-[10px] font-black text-[#4c526d] uppercase tracking-widest">Console d'Exécution</span>
+              </div>
+            </div>
+            <div 
+              ref={terminalRef}
+              className="flex-1 p-6 overflow-y-auto font-mono text-sm space-y-1 scrollbar-thin scrollbar-thumb-[#1e2030] scrollbar-track-transparent bg-[#07080e]/50"
+            >
+              {logs.length === 0 && <p className="text-[#4c526d] italic opacity-50">En attente de logs...</p>}
+              {logs.map((log, i) => (
+                <div key={i} className="flex gap-3 animate-in fade-in duration-300">
+                  <span className="text-[#4c526d] select-none text-[10px] mt-0.5 whitespace-nowrap">[{new Date().toLocaleTimeString()}]</span>
+                  <p className={`whitespace-pre-wrap break-all ${log.startsWith('ERROR') ? 'text-[#f85149]' : 'text-[#b1b5be]'}`}>
+                    {log}
+                  </p>
+                </div>
+              ))}
+            </div>
+          </div>
+
+          <div className="bg-[#0d0e16] border border-[#1e2030] rounded-xl p-8">
+            <div className="flex items-center gap-3 mb-6">
+              <div className="w-10 h-10 bg-[#1067d110] rounded-xl flex items-center justify-center text-[#1067d1]">
+                <Sparkles size={20} />
+              </div>
+              <h3 className="font-bold text-white tracking-tight">Générateur intelligent Flash 2.0</h3>
+            </div>
+            <form onSubmit={handleGenerate} className="relative">
+              <textarea 
+                value={prompt}
+                onChange={(e) => setPrompt(e.target.value)}
+                placeholder="Décrivez votre bot..."
+                className="w-full bg-[#07080e] border border-[#1e2030] rounded-xl p-4 text-sm focus:outline-none focus:border-[#1067d1] min-h-[100px] resize-none"
+              />
+              <button 
+                type="submit"
+                disabled={isGenerating || !prompt}
+                className="absolute bottom-4 right-4 flex items-center gap-2 py-2 px-5 bg-[#1067d1] hover:bg-[#0d56b0] disabled:opacity-30 text-white rounded-lg transition-all font-bold text-xs uppercase tracking-widest"
+              >
+                {isGenerating ? '...' : 'Générer'}
+              </button>
+            </form>
+          </div>
+        </div>
+
+        <div className="space-y-6">
+          <div className="bg-[#0d0e16] border border-[#1e2030] rounded-xl p-6">
+            <h4 className="text-[10px] font-black text-[#4c526d] uppercase tracking-widest mb-4">Instance Specs</h4>
+            <div className="space-y-4">
+              <InfoRow label="Allocation" value={bot.port} />
+              <InfoRow label="Type" value="Python 3.10" />
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
+  );
+}
+
+function InfoRow({ label, value }: { label: string, value: any }) {
+  return (
+    <div className="flex justify-between items-center text-xs">
+      <span className="text-[#4c526d] font-bold uppercase">{label}</span>
+      <span className="text-white font-mono">{value}</span>
+    </div>
+  );
+}
+
+function LoginPage({ onLogin }: { onLogin: (user: any) => void }) {
+  const [isRegister, setIsRegister] = useState(false);
+  const [username, setUsername] = useState('');
+  const [password, setPassword] = useState('');
+  const [error, setError] = useState('');
+  const [loading, setLoading] = useState(false);
+
+  const handleSubmit = async (e: React.FormEvent) => {
+    e.preventDefault();
+    setLoading(true);
+    setError('');
+    try {
+      const data = await apiFetch(isRegister ? '/api/register' : '/api/login', {
+        method: 'POST',
+        body: JSON.stringify({ username, password })
+      });
+      localStorage.setItem('token', data.token);
+      localStorage.setItem('user', JSON.stringify(data.user));
+      onLogin(data.user);
+    } catch (e: any) {
+      setError(e.message);
+    } finally {
+      setLoading(false);
+    }
+  };
+
+  return (
+    <div className="min-h-screen bg-[#07080e] flex items-center justify-center p-4 selection:bg-[#1067d1]/30">
+      <div className="w-full max-w-sm animate-in fade-in zoom-in-95 duration-500">
+        <div className="text-center mb-10">
+          <div className="w-20 h-20 bg-gradient-to-br from-[#1067d1] to-[#0a4691] rounded-2xl flex items-center justify-center text-white font-black text-4xl mx-auto mb-6 shadow-2xl shadow-[#1067d1]/20">
+            BP
+          </div>
+          <h1 className="text-3xl font-extrabold text-white tracking-tight mb-2">BotPanel</h1>
+          <p className="text-[#4c526d] font-medium text-sm">Gestion d'infrastructure bots v1.0</p>
+        </div>
+
+        <form onSubmit={handleSubmit} className="bg-[#0d0e16] border border-[#1e2030] p-10 rounded-2xl shadow-2xl space-y-5">
+          {error && <div className="bg-[#f8514915] border border-[#f8514930] text-[#f85149] p-4 rounded-xl text-xs font-bold text-center animate-shake">{error}</div>}
+          
+          <div className="space-y-2">
+            <label className="block text-[10px] font-black text-[#4c526d] uppercase tracking-widest pl-1">Identifiant</label>
+            <div className="relative">
+              <User size={16} className="absolute left-4 top-1/2 -translate-y-1/2 text-[#4c526d]" />
+              <input 
+                type="text" 
+                required
+                value={username}
+                onChange={(e) => setUsername(e.target.value)}
+                className="w-full bg-[#07080e] border border-[#1e2030] rounded-xl pl-12 pr-4 py-3.5 text-sm font-medium text-white focus:outline-none focus:border-[#1067d1] transition-all" 
+                placeholder="root_admin"
+              />
+            </div>
+          </div>
+
+          <div className="space-y-2">
+            <label className="block text-[10px] font-black text-[#4c526d] uppercase tracking-widest pl-1">Mot de passe</label>
+            <div className="relative">
+              <Key size={16} className="absolute left-4 top-1/2 -translate-y-1/2 text-[#4c526d]" />
+              <input 
+                type="password" 
+                required
+                value={password}
+                onChange={(e) => setPassword(e.target.value)}
+                className="w-full bg-[#07080e] border border-[#1e2030] rounded-xl pl-12 pr-4 py-3.5 text-sm font-medium text-white focus:outline-none focus:border-[#1067d1] transition-all" 
+                placeholder="••••••••"
+              />
+            </div>
+          </div>
+
+          <button 
+            disabled={loading}
+            className="w-full bg-[#1067d1] hover:bg-[#0d56b0] text-white py-4 rounded-xl font-black text-sm uppercase tracking-widest transition-all shadow-xl shadow-[#1067d1]/10 mt-6 flex items-center justify-center gap-2"
+          >
+            {loading ? <div className="w-5 h-5 border-3 border-white/30 border-t-white rounded-full animate-spin" /> : (isRegister ? 'Créer mon panel' : 'Se connecter au panel')}
+          </button>
+
+          <button 
+            type="button"
+            onClick={() => setIsRegister(!isRegister)}
+            className="w-full text-xs font-bold text-[#4c526d] hover:text-[#1067d1] transition-colors"
+          >
+            {isRegister ? 'J\'ai déjà un compte' : 'Créer un nouveau compte'}
+          </button>
+        </form>
+      </div>
+    </div>
+  );
+}
+
+function CreateBotModal({ onClose, onSuccess }: { onClose: () => void, onSuccess: () => void }) {
+  const [name, setName] = useState('');
+  const [token, setToken] = useState('');
+  const [loading, setLoading] = useState(false);
+
+  const handleSubmit = async (e: React.FormEvent) => {
+    e.preventDefault();
+    setLoading(true);
+    try {
+      await apiFetch('/api/bots', {
+        method: 'POST',
+        body: JSON.stringify({ name, token })
+      });
+      onSuccess();
+    } catch (e: any) {
+      alert(e.message);
+    } finally {
+      setLoading(false);
+    }
+  };
+
+  return (
+    <div className="fixed inset-0 z-50 flex items-center justify-center p-4">
+      <div className="absolute inset-0 bg-[#07080e]/90 backdrop-blur-sm animate-in fade-in duration-300" onClick={onClose} />
+      <form onSubmit={handleSubmit} className="relative w-full max-w-md bg-[#0d0e16] border border-[#1e2030] rounded-2xl shadow-2xl p-10 animate-in zoom-in-95 duration-300">
+        <h2 className="text-2xl font-black text-white tracking-tight mb-8 uppercase italic">Déploiement Instance</h2>
+        
+        <div className="space-y-6">
+          <div className="space-y-2">
+            <label className="block text-[10px] font-black text-[#4c526d] uppercase tracking-widest pl-1">Nom descriptif</label>
+            <input 
+              type="text" 
+              required
+              value={name}
+              onChange={(e) => setName(e.target.value)}
+              className="w-full bg-[#07080e] border border-[#1e2030] rounded-xl px-4 py-3.5 text-sm font-medium text-white focus:outline-none focus:border-[#1067d1] transition-all" 
+              placeholder="Ex: Bot Musique #01"
+            />
+          </div>
+
+          <div className="space-y-2">
+            <label className="block text-[10px] font-black text-[#4c526d] uppercase tracking-widest pl-1">Token Bot (Bot Father / Developer Portal)</label>
+            <input 
+              type="password" 
+              required
+              value={token}
+              onChange={(e) => setToken(e.target.value)}
+              className="w-full bg-[#07080e] border border-[#1e2030] rounded-xl px-4 py-3.5 text-sm font-medium text-white focus:outline-none focus:border-[#1067d1] transition-all" 
+              placeholder="MTkz..."
+            />
+          </div>
+
+          <div className="flex gap-4 pt-6">
+            <button type="button" onClick={onClose} className="flex-1 bg-[#1e2030] text-[#4c526d] py-3.5 rounded-xl font-bold hover:text-white transition-all text-sm">Annuler</button>
+            <button disabled={loading} className="flex-1 bg-[#3fb950] hover:bg-[#2ea043] text-white py-3.5 rounded-xl font-black text-sm uppercase tracking-widest transition-all">
+              {loading ? '...' : 'Déployer'}
+            </button>
+          </div>
+        </div>
+      </form>
+    </div>
+  );
+}
+
+function AdminSettings() {
+  const [settings, setSettings] = useState<any>({});
+  const [loading, setLoading] = useState(false);
+
+  useEffect(() => {
+    apiFetch('/api/settings').then(setSettings);
+  }, []);
+
+  const handleSave = async (e: React.FormEvent) => {
+    e.preventDefault();
+    setLoading(true);
+    try {
+      await apiFetch('/api/settings', {
+        method: 'POST',
+        body: JSON.stringify(settings)
+      });
+      alert('Config mise à jour');
+    } finally {
+      setLoading(false);
+    }
+  };
+
+  return (
+    <div className="max-w-2xl animate-in fade-in duration-500">
+      <div className="bg-[#0d0e16] border border-[#1e2030] rounded-2xl p-10">
+        <h3 className="text-xl font-black text-white tracking-tight mb-8">CONFIGURATION SYSTÈME</h3>
+        
+        <form onSubmit={handleSave} className="space-y-8">
+          <div className="space-y-6">
+            <AdminToggle 
+              label="Autoriser les Inscriptions" 
+              description="Permet à n'importe qui de créer un compte utilisateur"
+              enabled={settings.allow_registration === '1'} 
+              onChange={(e) => setSettings({...settings, allow_registration: e ? '1' : '0'})} 
+            />
+            
+            <div className="space-y-2">
+              <label className="block text-[10px] font-black text-[#4c526d] uppercase tracking-widest pl-1">Quota de serveurs par client</label>
+              <input 
+                type="number" 
+                value={settings.client_bot_quota || 3}
+                onChange={(e) => setSettings({...settings, client_bot_quota: e.target.value})}
+                className="w-full bg-[#07080e] border border-[#1e2030] rounded-xl px-4 py-3.5 text-sm font-medium text-white focus:outline-none focus:border-[#1067d1] transition-all" 
+              />
+            </div>
+          </div>
+
+          <button 
+            disabled={loading}
+            className="w-full bg-[#1067d1] hover:bg-[#0d56b0] text-white py-4 rounded-xl font-black text-sm uppercase tracking-widest transition-all"
+          >
+            {loading ? 'Sauvegarde...' : 'Sauvegarder les changements'}
+          </button>
+        </form>
+      </div>
+    </div>
+  );
+}
+
+function AdminToggle({ label, description, enabled, onChange }: { label: string, description: string, enabled: boolean, onChange: (v: boolean) => void }) {
+  return (
+    <div className="flex items-center justify-between p-6 bg-[#07080e] border border-[#1e2030] rounded-xl">
+      <div>
+        <p className="text-sm font-bold text-white">{label}</p>
+        <p className="text-xs text-[#4c526d]">{description}</p>
+      </div>
+      <button 
+        type="button"
+        onClick={() => onChange(!enabled)}
+        className={`w-12 h-6 rounded-full transition-all relative ${enabled ? 'bg-[#3fb950]' : 'bg-[#1e2030]'}`}
+      >
+        <div className={`absolute top-1 w-4 h-4 rounded-full bg-white transition-all ${enabled ? 'right-1' : 'left-1'}`} />
+      </button>
+    </div>
+  );
+}

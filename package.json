@@ -1,0 +1,6 @@
+{
+  "name": "Bot Panel",
+  "description": "A Pterodactyl-style panel for hosting and managing Discord bots with live console and AI generation.",
+  "requestFramePermissions": [],
+  "majorCapabilities": []
+}
